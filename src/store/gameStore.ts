@@ -5,6 +5,7 @@ import {
   ServiceType,
   SettlementData,
   EQUIPMENT_DATA,
+  SNACK_PATIENCE_BOOST,
 } from "../utils/petData";
 import {
   generateRandomPet,
@@ -21,6 +22,13 @@ export interface StationState {
   progress: number;
   progressMax: number;
   isWorking: boolean;
+  feedAnimation: boolean;
+}
+
+export interface PurchaseFeedback {
+  show: boolean;
+  equipmentId: string;
+  text: string;
 }
 
 interface GameStore {
@@ -31,6 +39,7 @@ interface GameStore {
   queue: Pet[];
   stations: StationState[];
   equipments: Equipment[];
+  snackCount: number;
   isPaused: boolean;
   isGameOver: boolean;
   selectedStationId: string | null;
@@ -39,6 +48,8 @@ interface GameStore {
   spawnInterval: number;
   maxQueueSize: number;
   draggedPetId: string | null;
+  purchaseFeedback: PurchaseFeedback | null;
+  feedingPetId: string | null;
 
   addPetToQueue: () => void;
   assignPetToStation: (petId: string, stationId: string) => void;
@@ -46,9 +57,15 @@ interface GameStore {
   updateGameTick: (deltaMs: number) => void;
   dismissSettlement: () => void;
   purchaseEquipment: (equipmentId: string) => void;
+  feedPet: (
+    petId: string,
+    location: "queue" | "station",
+    stationId?: string,
+  ) => void;
   togglePause: () => void;
   resetGame: () => void;
   setDraggedPetId: (id: string | null) => void;
+  dismissPurchaseFeedback: () => void;
 }
 
 const createInitialStations = (): StationState[] => [
@@ -59,6 +76,7 @@ const createInitialStations = (): StationState[] => [
     progress: 0,
     progressMax: 0,
     isWorking: false,
+    feedAnimation: false,
   },
   {
     id: "station_2",
@@ -67,6 +85,7 @@ const createInitialStations = (): StationState[] => [
     progress: 0,
     progressMax: 0,
     isWorking: false,
+    feedAnimation: false,
   },
 ];
 
@@ -81,6 +100,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   queue: [],
   stations: createInitialStations(),
   equipments: createInitialEquipments(),
+  snackCount: 3,
   isPaused: false,
   isGameOver: false,
   selectedStationId: null,
@@ -89,6 +109,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   spawnInterval: 8000,
   maxQueueSize: 8,
   draggedPetId: null,
+  purchaseFeedback: null,
+  feedingPetId: null,
 
   addPetToQueue: () => {
     const { queue, maxQueueSize } = get();
@@ -151,7 +173,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { queue, stations, equipments, lastSpawnTime, spawnInterval } = state;
 
     const newQueue = queue.map((pet) => {
-      const decayRate = getPatienceDecayRate(pet.temperament, equipments);
+      const decayRate = getPatienceDecayRate(pet.temperament);
       const newPatience = pet.patienceCurrent - deltaMs * decayRate;
       return { ...pet, patienceCurrent: Math.max(0, newPatience) };
     });
@@ -168,10 +190,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       let updated = { ...s };
 
       if (updated.pet && !updated.isWorking) {
-        const decayRate = getPatienceDecayRate(
-          updated.pet.temperament,
-          equipments,
-        );
+        const decayRate = getPatienceDecayRate(updated.pet.temperament);
         const newPatience =
           updated.pet.patienceCurrent - deltaMs * decayRate * 0.5;
         updated.pet = {
@@ -192,10 +211,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
 
       if (updated.isWorking && updated.pet) {
-        const decayRate = getPatienceDecayRate(
-          updated.pet.temperament,
-          equipments,
-        );
+        const decayRate = getPatienceDecayRate(updated.pet.temperament);
         const newPatience =
           updated.pet.patienceCurrent - deltaMs * decayRate * 0.3;
         updated.pet = {
@@ -280,9 +296,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   purchaseEquipment: (equipmentId: string) => {
-    const { coins, equipments, stations } = get();
+    const { coins, equipments, stations, snackCount } = get();
     const eq = equipments.find((e) => e.id === equipmentId);
-    if (!eq || eq.purchased || coins < eq.price) return;
+    if (!eq || coins < eq.price) return;
+    if (eq.equipmentType === "permanent" && eq.purchased) return;
+
+    let feedbackText = "";
+
+    if (eq.effectType === "snack") {
+      set({
+        coins: coins - eq.price,
+        snackCount: snackCount + 1,
+        purchaseFeedback: {
+          show: true,
+          equipmentId,
+          text: `+1 ${eq.emoji} ${eq.name}`,
+        },
+      });
+      return;
+    }
 
     if (eq.effectType === "new_station") {
       const newStation: StationState = {
@@ -292,6 +324,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         progress: 0,
         progressMax: 0,
         isWorking: false,
+        feedAnimation: false,
       };
       set({
         coins: coins - eq.price,
@@ -299,15 +332,91 @@ export const useGameStore = create<GameStore>((set, get) => ({
         equipments: equipments.map((e) =>
           e.id === equipmentId ? { ...e, purchased: true } : e,
         ),
+        purchaseFeedback: {
+          show: true,
+          equipmentId,
+          text: `🎉 ${eq.name} 已就位！`,
+        },
       });
     } else {
+      feedbackText = eq.effectType.startsWith("speed_")
+        ? `⚡ ${eq.description}`
+        : `✨ ${eq.description}`;
       set({
         coins: coins - eq.price,
         equipments: equipments.map((e) =>
           e.id === equipmentId ? { ...e, purchased: true } : e,
         ),
+        purchaseFeedback: {
+          show: true,
+          equipmentId,
+          text: feedbackText,
+        },
       });
     }
+  },
+
+  feedPet: (
+    petId: string,
+    location: "queue" | "station",
+    stationId?: string,
+  ) => {
+    const { snackCount, queue, stations } = get();
+    if (snackCount <= 0) return;
+
+    if (location === "queue") {
+      set({
+        snackCount: snackCount - 1,
+        queue: queue.map((pet) =>
+          pet.id === petId
+            ? {
+                ...pet,
+                patienceCurrent: Math.min(
+                  pet.patienceMax,
+                  pet.patienceCurrent + SNACK_PATIENCE_BOOST,
+                ),
+              }
+            : pet,
+        ),
+        feedingPetId: petId,
+      });
+    } else if (location === "station" && stationId) {
+      set({
+        snackCount: snackCount - 1,
+        stations: stations.map((s) =>
+          s.id === stationId && s.pet
+            ? {
+                ...s,
+                pet: {
+                  ...s.pet,
+                  patienceCurrent: Math.min(
+                    s.pet.patienceMax,
+                    s.pet.patienceCurrent + SNACK_PATIENCE_BOOST,
+                  ),
+                },
+                feedAnimation: true,
+              }
+            : s,
+        ),
+        feedingPetId: petId,
+      });
+    }
+
+    setTimeout(() => {
+      set({ feedingPetId: null });
+      if (stationId) {
+        const currentStations = get().stations;
+        set({
+          stations: currentStations.map((s) =>
+            s.id === stationId ? { ...s, feedAnimation: false } : s,
+          ),
+        });
+      }
+    }, 800);
+  },
+
+  dismissPurchaseFeedback: () => {
+    set({ purchaseFeedback: null });
   },
 
   togglePause: () => {
@@ -323,6 +432,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       queue: [],
       stations: createInitialStations(),
       equipments: createInitialEquipments(),
+      snackCount: 3,
       isPaused: false,
       isGameOver: false,
       selectedStationId: null,
@@ -330,6 +440,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       lastSpawnTime: Date.now(),
       spawnInterval: 8000,
       draggedPetId: null,
+      purchaseFeedback: null,
+      feedingPetId: null,
     });
   },
 

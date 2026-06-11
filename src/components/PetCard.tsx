@@ -1,13 +1,24 @@
 import { Pet, SPECIES_DATA, TEMPERAMENT_DATA } from "../utils/petData";
 import { useGameStore } from "../store/gameStore";
+import { Cookie } from "lucide-react";
 
 interface PetCardProps {
   pet: Pet;
   inQueue?: boolean;
+  showFeedButton?: boolean;
+  onFeed?: () => void;
+  isFeeding?: boolean;
 }
 
-export default function PetCard({ pet, inQueue = true }: PetCardProps) {
+export default function PetCard({
+  pet,
+  inQueue = true,
+  showFeedButton = false,
+  onFeed,
+  isFeeding = false,
+}: PetCardProps) {
   const setDraggedPetId = useGameStore((s) => s.setDraggedPetId);
+  const snackCount = useGameStore((s) => s.snackCount);
   const patienceRatio = pet.patienceCurrent / pet.patienceMax;
   const speciesInfo = SPECIES_DATA[pet.species];
   const temperInfo = TEMPERAMENT_DATA[pet.temperament];
@@ -27,6 +38,7 @@ export default function PetCard({ pet, inQueue = true }: PetCardProps) {
         : "bg-red-100";
 
   const lowPatience = patienceRatio <= 0.3 && inQueue;
+  const canFeed = showFeedButton && onFeed && snackCount > 0;
 
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.setData("petId", pet.id);
@@ -38,18 +50,32 @@ export default function PetCard({ pet, inQueue = true }: PetCardProps) {
     setDraggedPetId(null);
   };
 
+  const handleFeedClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (canFeed && onFeed) {
+      onFeed();
+    }
+  };
+
   return (
     <div
       draggable={inQueue}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       className={`
-        relative flex items-center gap-3 p-3 rounded-2xl border-2 transition-all duration-200 cursor-grab active:cursor-grabbing select-none
+        relative flex items-center gap-3 p-3 rounded-2xl border-2 transition-all duration-200 select-none
         ${lowPatience ? "border-red-300 bg-red-50 animate-pulse" : "border-orange-200 bg-white hover:border-orange-300 hover:shadow-md"}
-        ${inQueue ? "hover:scale-[1.02]" : ""}
+        ${inQueue ? "hover:scale-[1.02] cursor-grab active:cursor-grabbing" : ""}
+        ${isFeeding ? "ring-2 ring-amber-400 ring-offset-2" : ""}
       `}
     >
-      <div className="text-3xl flex-shrink-0">{pet.emoji}</div>
+      <div className={`text-3xl flex-shrink-0 relative ${isFeeding ? "animate-bounce" : ""}`}>
+        {pet.emoji}
+        {isFeeding && (
+          <span className="absolute -top-2 -right-2 text-lg animate-ping">🍪</span>
+        )}
+      </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-1">
           <span className="font-bold text-orange-900 text-sm truncate">{pet.name}</span>
@@ -80,6 +106,24 @@ export default function PetCard({ pet, inQueue = true }: PetCardProps) {
           </div>
         </div>
       </div>
+
+      {showFeedButton && (
+        <button
+          onClick={handleFeedClick}
+          disabled={!canFeed}
+          className={`
+            flex-shrink-0 p-2 rounded-xl transition-all duration-200
+            ${canFeed
+              ? "bg-amber-100 hover:bg-amber-200 text-amber-600 hover:scale-110 cursor-pointer"
+              : "bg-gray-100 text-gray-300 cursor-not-allowed"
+            }
+          `}
+          title={canFeed ? "投喂零食，恢复15秒耐心" : "没有零食了"}
+        >
+          <Cookie className="w-5 h-5" />
+        </button>
+      )}
+
       {inQueue && (
         <div className="absolute -top-1 -right-1 w-5 h-5 bg-orange-400 rounded-full flex items-center justify-center">
           <span className="text-white text-xs font-bold">⬆</span>

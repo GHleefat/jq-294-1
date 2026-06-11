@@ -120,13 +120,6 @@ export function getTemperamentMultiplier(temperament: PetTemperament): number {
   return TEMPERAMENT_DATA[temperament].multiplier;
 }
 
-export function getPatienceDecayRate(temperament: PetTemperament, equipments: Equipment[]): number {
-  const base = TEMPERAMENT_DATA[temperament].multiplier;
-  let patienceBoost = 1;
-  for (const eq of equipments) {
-    if (eq.purchased && eq.effectType === "patience_boost") {
-      patienceBoost *= 0.8;
-    }
-  }
-  return base * patienceBoost;
+export function getPatienceDecayRate(temperament: PetTemperament): number {
+  return TEMPERAMENT_DATA[temperament].multiplier;
 }

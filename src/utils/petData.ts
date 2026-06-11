@@ -34,14 +34,23 @@ export interface GroomingStation {
   isWorking: boolean;
 }
 
+export type EquipmentType = "permanent" | "consumable";
+
 export interface Equipment {
   id: string;
   name: string;
   emoji: string;
   description: string;
   price: number;
-  effectType: "speed_bath" | "speed_styling" | "speed_spa" | "patience_boost" | "new_station";
+  effectType:
+    | "speed_bath"
+    | "speed_styling"
+    | "speed_spa"
+    | "patience_boost"
+    | "new_station"
+    | "snack";
   purchased: boolean;
+  equipmentType: EquipmentType;
 }
 
 export interface SettlementData {
@@ -99,6 +108,7 @@ export const EQUIPMENT_DATA: Equipment[] = [
     price: 200,
     effectType: "new_station",
     purchased: false,
+    equipmentType: "permanent",
   },
   {
     id: "station_4",
@@ -108,6 +118,7 @@ export const EQUIPMENT_DATA: Equipment[] = [
     price: 400,
     effectType: "new_station",
     purchased: false,
+    equipmentType: "permanent",
   },
   {
     id: "premium_bath",
@@ -117,6 +128,7 @@ export const EQUIPMENT_DATA: Equipment[] = [
     price: 150,
     effectType: "speed_bath",
     purchased: false,
+    equipmentType: "permanent",
   },
   {
     id: "pro_scissors",
@@ -126,6 +138,7 @@ export const EQUIPMENT_DATA: Equipment[] = [
     price: 200,
     effectType: "speed_styling",
     purchased: false,
+    equipmentType: "permanent",
   },
   {
     id: "spa_kit",
@@ -135,17 +148,21 @@ export const EQUIPMENT_DATA: Equipment[] = [
     price: 300,
     effectType: "speed_spa",
     purchased: false,
+    equipmentType: "permanent",
   },
   {
-    id: "patience_snack",
+    id: "snack_pack",
     name: "耐心零食",
     emoji: "🍪",
-    description: "所有宠物耐心+20%",
-    price: 100,
-    effectType: "patience_boost",
+    description: "投喂宠物恢复15秒耐心",
+    price: 20,
+    effectType: "snack",
     purchased: false,
+    equipmentType: "consumable",
   },
 ];
+
+export const SNACK_PATIENCE_BOOST = 15000;
 
 export const PET_NAMES: Record<PetSpecies, string[]> = {
   orange_cat: ["橘子", "胖橘", "橘座", "大橘", "橘仔"],
